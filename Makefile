@@ -11,6 +11,7 @@ LIBS = -lpspgu -lpspaudio -lpspctrl -lm
 
 EXTRA_TARGETS = EBOOT.PBP
 PSP_EBOOT_TITLE = Nu, Pogodi!
+PSP_EBOOT_ICON = assets/icon0.png
 
 PSPSDK = $(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build.mak
