@@ -358,7 +358,10 @@ void draw_title(void)
     r_text_center("СТРЕЛКИ — ДВИГАТЬ ВОЛКА", 240.0f, 249.0f, 0.4f, RGBA(62, 39, 35, 150));
     r_text_center("СТРЕЛКИ — ДВИГАТЬ ВОЛКА", 240.0f, 248.0f, 0.4f, RGBA(255, 255, 255, 200));
 
-    r_debug_seq();
+    /* TEMPORARY text check */
+    r_text("0123456789", 8.0f, 118.0f, 1.0f, RGBA(255, 255, 255, 255));
+    r_text("ABCXYZ", 8.0f, 150.0f, 1.0f, RGBA(255, 255, 0, 255));
+    r_text("НУ, ПОГОДИ! ЁЖ", 8.0f, 182.0f, 1.0f, RGBA(0, 255, 255, 255));
 }
 
 void draw_gameover(void)

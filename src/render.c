@@ -31,7 +31,9 @@ static void bind_font_texture(void)
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
     sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-    sceGuTexScale(1.0f, 1.0f);
+    /* Texture coordinates are given in texels; the GU texture matrix
+       converts them to normalized coordinates (like the PSPSDK text sample). */
+    sceGuTexScale(1.0f / FONT_ATLAS_W, 1.0f / FONT_ATLAS_H);
     sceGuTexOffset(0.0f, 0.0f);
     sceGuTexFlush();
 }
@@ -363,44 +365,14 @@ float r_text_width(const char *text, float scale)
     return w;
 }
 
-static void text_vertex(TexVtx *v, int *idx, float x, float y, float u, float vv, u32 color)
-{
-    v[*idx].u = u;
-    v[*idx].v = vv;
-    v[*idx].color = color;
-    v[*idx].x = x;
-    v[*idx].y = y;
-    v[*idx].z = 0.0f;
-    (*idx)++;
-}
-
 void r_text(const char *text, float x, float y, float scale, u32 color)
 {
-    int count = 0;
-    const char *s = text;
-
-    while (*s) {
-        u32 cp = utf8_next(&s);
-        if (cp == ' ')
-            continue;
-        if (find_glyph(cp))
-            count++;
-    }
-    if (count == 0)
-        return;
-
-    /* 6 vertices (2 triangles) per glyph: more reliable than GU_SPRITES. */
-    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 6 * count);
-    if (!v)
-        return;
-
     sceGuEnable(GU_TEXTURE_2D);
 
     float pen = x + off_x;
     float baseline = y + FONT_BASELINE * scale + off_y;
-    int idx = 0;
+    const char *s = text;
 
-    s = text;
     while (*s) {
         u32 cp = utf8_next(&s);
         if (cp == ' ') {
@@ -417,98 +389,37 @@ void r_text(const char *text, float x, float y, float scale, u32 color)
         float gy = baseline + gl->dy * scale;
         float gw = gl->w * scale;
         float gh = gl->h * scale;
-        float u0 = gl->u0 / (float)FONT_ATLAS_W;
-        float v0 = gl->v0 / (float)FONT_ATLAS_H;
-        float u1 = gl->u1 / (float)FONT_ATLAS_W;
-        float v1 = gl->v1 / (float)FONT_ATLAS_H;
 
-        /* triangle 1: top-left, top-right, bottom-left */
-        text_vertex(v, &idx, gx,      gy,      u0, v0, color);
-        text_vertex(v, &idx, gx + gw, gy,      u1, v0, color);
-        text_vertex(v, &idx, gx,      gy + gh, u0, v1, color);
-        /* triangle 2: top-right, bottom-right, bottom-left */
-        text_vertex(v, &idx, gx + gw, gy,      u1, v0, color);
-        text_vertex(v, &idx, gx + gw, gy + gh, u1, v1, color);
-        text_vertex(v, &idx, gx,      gy + gh, u0, v1, color);
+        /* One textured sprite per glyph, texel UVs (proven layout on both
+           the PSP GU and PPSSPP; avoids the multi-sprite path). */
+        TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 2);
+        if (!v)
+            return;
+
+        v[0].u = (float)gl->u0;
+        v[0].v = (float)gl->v0;
+        v[0].color = color;
+        v[0].x = gx;
+        v[0].y = gy;
+        v[0].z = 0.0f;
+
+        v[1].u = (float)gl->u1;
+        v[1].v = (float)gl->v1;
+        v[1].color = color;
+        v[1].x = gx + gw;
+        v[1].y = gy + gh;
+        v[1].z = 0.0f;
+
+        sceGuDrawArray(GU_SPRITES,
+                       GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                       2, 0, v);
 
         pen += gl->adv * scale;
     }
-
-    sceGuDrawArray(GU_TRIANGLES,
-                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-                   idx, 0, v);
 }
 
 void r_text_center(const char *text, float cx, float y, float scale, u32 color)
 {
     float w = r_text_width(text, scale);
     r_text(text, cx - w * 0.5f, y, scale, color);
-}
-
-/* ---- TEMPORARY DIAGNOSTICS ---- */
-
-static void dbg_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
-{
-    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 4);
-    if (!v)
-        return;
-    v[0].u = u0; v[0].v = v0; v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
-    v[1].u = u1; v[1].v = v0; v[1].color = color; v[1].x = x + w; v[1].y = y;     v[1].z = 0.0f;
-    v[2].u = u0; v[2].v = v1; v[2].color = color; v[2].x = x;     v[2].y = y + h; v[2].z = 0.0f;
-    v[3].u = u1; v[3].v = v1; v[3].color = color; v[3].x = x + w; v[3].y = y + h; v[3].z = 0.0f;
-    sceGuDrawArray(GU_TRIANGLE_STRIP,
-                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-                   4, 0, v);
-}
-
-static void dbg_tris(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
-{
-    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 6);
-    if (!v)
-        return;
-    v[0].u = u0; v[0].v = v0; v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
-    v[1].u = u1; v[1].v = v0; v[1].color = color; v[1].x = x + w; v[1].y = y;     v[1].z = 0.0f;
-    v[2].u = u0; v[2].v = v1; v[2].color = color; v[2].x = x;     v[2].y = y + h; v[2].z = 0.0f;
-    v[3].u = u1; v[3].v = v0; v[3].color = color; v[3].x = x + w; v[3].y = y;     v[3].z = 0.0f;
-    v[4].u = u1; v[4].v = v1; v[4].color = color; v[4].x = x + w; v[4].y = y + h; v[4].z = 0.0f;
-    v[5].u = u0; v[5].v = v1; v[5].color = color; v[5].x = x;     v[5].y = y + h; v[5].z = 0.0f;
-    sceGuDrawArray(GU_TRIANGLES,
-                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-                   6, 0, v);
-}
-
-void r_debug_seq(void)
-{
-    /* control */
-    r_rect(20.0f, 120.0f, 60.0f, 60.0f, RGBA(255, 0, 0, 255));
-
-    /* 1: strip, MODULATE + LINEAR, normalized UV 0..0.25 */
-    sceGuEnable(GU_TEXTURE_2D);
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-    sceGuTexScale(1.0f, 1.0f);
-    dbg_quad(90.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
-
-    /* 2: strip, REPLACE + NEAREST */
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
-    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
-    dbg_quad(160.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
-
-    /* 3: r_text "012" (REPLACE + NEAREST state) */
-    r_text("012", 230.0f, 127.0f, 1.5f, 0xFFFFFFFF);
-
-    /* 4: triangles, MODULATE + LINEAR, normalized UV 0..0.25 */
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    dbg_tris(310.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
-
-    /* 5: r_text "ABC" (MODULATE + LINEAR state) */
-    r_text("ABC", 380.0f, 127.0f, 1.2f, 0xFFFFFFFF);
-
-    /* 6: triangles sampling glyph 'A' box (420,6)-(447,34) stretched to 60x60 */
-    dbg_tris(10.0f, 190.0f, 60.0f, 60.0f, 420.0f / 512.0f, 6.0f / 512.0f, 447.0f / 512.0f, 34.0f / 512.0f, 0xFFFFFFFF);
-
-    /* 7: r_text "НУ" Cyrillic */
-    r_text("НУ", 80.0f, 195.0f, 1.5f, 0xFFFFFF00);
 }
