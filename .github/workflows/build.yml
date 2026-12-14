@@ -1,0 +1,22 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build EBOOT.PBP in pspdev container
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src pspdev/pspdev:latest make
+
+      - name: Upload EBOOT.PBP
+        uses: actions/upload-artifact@v4
+        with:
+          name: NuPogodi-PSP
+          path: EBOOT.PBP
+          if-no-files-found: error

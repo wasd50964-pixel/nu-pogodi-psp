@@ -1,0 +1,181 @@
+# Generates src/font_data.h: a 512x512 RGBA glyph atlas + metrics.
+# Requires Windows PowerShell 5.1+ (System.Drawing). Run from repo root:
+#   powershell -ExecutionPolicy Bypass -File tools/gen_font.ps1
+# The script is pure ASCII: the charset is assembled from code points.
+
+$ErrorActionPreference = "Stop"
+
+Add-Type -AssemblyName System.Drawing
+
+$root = Split-Path -Parent $PSScriptRoot
+$outPath = Join-Path $root "src\font_data.h"
+
+$cell = 42
+$cols = 12
+$texW = 512
+$texH = 512
+$fontPx = 36
+
+# ---- charset ---------------------------------------------------------------
+$chars = New-Object System.Collections.Generic.List[char]
+for ($c = 0x30; $c -le 0x39; $c++) { $chars.Add([char]$c) }   # 0-9
+for ($c = 0x41; $c -le 0x5A; $c++) { $chars.Add([char]$c) }   # A-Z
+for ($c = 0x410; $c -le 0x42F; $c++) { $chars.Add([char]$c) } # Cyrillic upper
+$chars.Add([char]0x401)                                        # Yo upper
+for ($c = 0x430; $c -le 0x44F; $c++) { $chars.Add([char]$c) } # Cyrillic lower
+$chars.Add([char]0x451)                                        # yo lower
+$punct = @(0x21, 0x2C, 0x2E, 0x2D, 0x3A, 0x3B, 0x3F, 0x28, 0x29, 0x2B, 0x2F, 0x25, 0xAB, 0xBB, 0x2014, 0x2026, 0x2116)
+foreach ($p in $punct) { $chars.Add([char]$p) }
+
+if ($chars.Count -gt ($cols * 12)) { throw "charset too big: $($chars.Count)" }
+
+# ---- render glyphs into a bitmap -------------------------------------------
+$bmp = New-Object System.Drawing.Bitmap($texW, $texH, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.Clear([System.Drawing.Color]::Transparent)
+$g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAlias
+$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+
+$font = New-Object System.Drawing.Font("Arial", [single]$fontPx, [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+$brush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+$fmt = [System.Drawing.StringFormat]::GenericTypographic
+$fmt.FormatFlags = $fmt.FormatFlags -bor [System.Drawing.StringFormatFlags]::NoClip
+
+for ($i = 0; $i -lt $chars.Count; $i++) {
+    $col = $i % $cols
+    $row = [int][math]::Floor($i / $cols)
+    $x = [single]($col * $cell)
+    $y = [single]($row * $cell)
+    $g.DrawString([string]$chars[$i], $font, $brush, $x, $y, $fmt)
+}
+
+$g.Dispose()
+
+# ---- read pixels -------------------------------------------------------------
+$rect = New-Object System.Drawing.Rectangle(0, 0, $texW, $texH)
+$data = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$stride = $data.Stride
+$bytes = New-Object byte[] ($stride * $texH)
+[System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+$bmp.UnlockBits($data)
+$bmp.Dispose()
+
+function Get-InkBox([byte[]]$px, [int]$st, [int]$cx, [int]$cy, [int]$size) {
+    $minX = 999; $minY = 999; $maxX = -1; $maxY = -1
+    for ($yy = 0; $yy -lt $size; $yy++) {
+        $rowBase = ($cy + $yy) * $st
+        for ($xx = 0; $xx -lt $size; $xx++) {
+            if ($px[$rowBase + ($cx + $xx) * 4 + 3] -gt 8) {
+                if ($xx -lt $minX) { $minX = $xx }
+                if ($xx -gt $maxX) { $maxX = $xx }
+                if ($yy -lt $minY) { $minY = $yy }
+                if ($yy -gt $maxY) { $maxY = $yy }
+            }
+        }
+    }
+    return @($minX, $minY, $maxX, $maxY)
+}
+
+# baseline = bottom ink row of Cyrillic capital "Н" (U+041D)
+$nIdx = $chars.IndexOf([char]0x41D)
+if ($nIdx -lt 0) { throw "baseline glyph not found" }
+$nCol = $nIdx % $cols
+$nRow = [int][math]::Floor($nIdx / $cols)
+$nBox = Get-InkBox $bytes $stride ($nCol * $cell) ($nRow * $cell) $cell
+$baseline = $nBox[3]
+
+$glyphLines = New-Object System.Collections.Generic.List[string]
+$emitted = 0
+
+for ($i = 0; $i -lt $chars.Count; $i++) {
+    $col = $i % $cols
+    $row = [int][math]::Floor($i / $cols)
+    $cx = $col * $cell
+    $cy = $row * $cell
+
+    $box = Get-InkBox $bytes $stride $cx $cy $cell
+    if ($box[2] -lt 0) { continue }
+
+    $inkX0 = $box[0]; $inkY0 = $box[1]; $inkX1 = $box[2]; $inkY1 = $box[3]
+
+    $x0 = $inkX0 - 1; if ($x0 -lt 0) { $x0 = 0 }
+    $y0 = $inkY0 - 1; if ($y0 -lt 0) { $y0 = 0 }
+    $x1 = $inkX1 + 1; if ($x1 -gt ($cell - 1)) { $x1 = $cell - 1 }
+    $y1 = $inkY1 + 1; if ($y1 -gt ($cell - 1)) { $y1 = $cell - 1 }
+
+    $w = $x1 - $x0 + 1
+    $h = $y1 - $y0 + 1
+    $adv = ($inkX1 - $inkX0 + 1) + 2
+    if ($adv -gt 255) { $adv = 255 }
+    $dy = $y0 - $baseline
+
+    $u0 = $cx + $x0
+    $v0 = $cy + $y0
+    $u1 = $cx + $x1 + 1
+    $v1 = $cy + $y1 + 1
+
+    $cp = [int]$chars[$i]
+    $glyphLines.Add(("    {{ 0x{0:X4}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8} }}," -f $cp, $w, $h, $dy, $adv, $u0, $v0, $u1, $v1))
+    $emitted++
+}
+
+# ---- write header ------------------------------------------------------------
+$sw = New-Object System.IO.StreamWriter($outPath, $false, [System.Text.Encoding]::ASCII)
+
+$sw.WriteLine("/* Generated by tools/gen_font.ps1 - do not edit by hand. */")
+$sw.WriteLine("#ifndef FONT_DATA_H")
+$sw.WriteLine("#define FONT_DATA_H")
+$sw.WriteLine("")
+$sw.WriteLine("#include <psptypes.h>")
+$sw.WriteLine("")
+$sw.WriteLine("#define FONT_ATLAS_W $texW")
+$sw.WriteLine("#define FONT_ATLAS_H $texH")
+$sw.WriteLine("#define FONT_CELL $cell")
+$sw.WriteLine("#define FONT_BASELINE $baseline")
+$sw.WriteLine("#define FONT_SPACE_ADV 10")
+$sw.WriteLine("#define FONT_GLYPH_COUNT $emitted")
+$sw.WriteLine("")
+$sw.WriteLine("typedef struct {")
+$sw.WriteLine("    u16 cp;")
+$sw.WriteLine("    u8 w, h;")
+$sw.WriteLine("    s8 dy;")
+$sw.WriteLine("    u8 adv;")
+$sw.WriteLine("    u16 u0, v0, u1, v1;")
+$sw.WriteLine("} FontGlyph;")
+$sw.WriteLine("")
+$sw.WriteLine("static const FontGlyph font_glyphs[FONT_GLYPH_COUNT] = {")
+foreach ($line in $glyphLines) { $sw.WriteLine($line) }
+$sw.WriteLine("};")
+$sw.WriteLine("")
+$sw.WriteLine("static const unsigned int __attribute__((aligned(16))) font_atlas[FONT_ATLAS_W * FONT_ATLAS_H] = {")
+
+$sb = New-Object System.Text.StringBuilder(256)
+$colIdx = 0
+for ($y = 0; $y -lt $texH; $y++) {
+    $rowBase = $y * $stride
+    for ($x = 0; $x -lt $texW; $x++) {
+        $a = $bytes[$rowBase + $x * 4 + 3]
+        if ($a -gt 0) {
+            $v = [uint64]$a * 16777216 + 16777215
+            [void]$sb.Append("0x")
+            [void]$sb.Append($v.ToString("X8"))
+        } else {
+            [void]$sb.Append("0x00000000")
+        }
+        $colIdx++
+        if ($colIdx -eq 8) {
+            $sw.WriteLine($sb.ToString() + ",")
+            [void]$sb.Clear()
+            $colIdx = 0
+        } else {
+            [void]$sb.Append(", ")
+        }
+    }
+}
+
+$sw.WriteLine("};")
+$sw.WriteLine("")
+$sw.WriteLine("#endif")
+$sw.Close()
+
+Write-Host "font_data.h written: $emitted glyphs, baseline=$baseline, out=$outPath"
