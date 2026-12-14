@@ -24,5 +24,6 @@ void r_text_center(const char *text, float cx, float y, float scale, u32 color);
 
 /* TEMPORARY: atlas texture diagnostics. */
 void r_debug_atlas(void);
+int r_debug_find(u32 cp);
 
 #endif

@@ -487,4 +487,46 @@ void r_debug_atlas(void)
     sceGuTexScale(1.0f, 1.0f);
     sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
     sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+
+    /* multi-sprite draw replicating r_text's math: draws "012" at (100, 190) */
+    {
+        const FontGlyph *gs[3];
+        gs[0] = find_glyph('0');
+        gs[1] = find_glyph('1');
+        gs[2] = find_glyph('2');
+        if (gs[0] && gs[1] && gs[2]) {
+            float sc = 1.2f;
+            TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 6);
+            if (v) {
+                float pen = 100.0f;
+                float base = 190.0f + FONT_BASELINE * sc;
+                int i = 0;
+                for (int k = 0; k < 3; k++) {
+                    const FontGlyph *gl = gs[k];
+                    float gx = pen;
+                    float gy = base + gl->dy * sc;
+                    v[i].u = gl->u0 / (float)FONT_ATLAS_W;
+                    v[i].v = gl->v0 / (float)FONT_ATLAS_H;
+                    v[i].color = 0xFFFFFFFF;
+                    v[i].x = gx; v[i].y = gy; v[i].z = 0.0f;
+                    i++;
+                    v[i].u = gl->u1 / (float)FONT_ATLAS_W;
+                    v[i].v = gl->v1 / (float)FONT_ATLAS_H;
+                    v[i].color = 0xFFFFFFFF;
+                    v[i].x = gx + gl->w * sc; v[i].y = gy + gl->h * sc; v[i].z = 0.0f;
+                    i++;
+                    pen += gl->adv * sc;
+                }
+                sceGuEnable(GU_TEXTURE_2D);
+                sceGuDrawArray(GU_SPRITES,
+                               GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                               6, 0, v);
+            }
+        }
+    }
+}
+
+int r_debug_find(u32 cp)
+{
+    return find_glyph(cp) != 0;
 }
