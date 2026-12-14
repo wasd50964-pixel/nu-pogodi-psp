@@ -430,3 +430,61 @@ void r_text_center(const char *text, float cx, float y, float scale, u32 color)
     float w = r_text_width(text, scale);
     r_text(text, cx - w * 0.5f, y, scale, color);
 }
+
+/* ---- TEMPORARY DIAGNOSTICS ---- */
+
+static void dbg_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
+{
+    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 4);
+    if (!v)
+        return;
+    v[0].u = u0; v[0].v = v0; v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
+    v[1].u = u1; v[1].v = v0; v[1].color = color; v[1].x = x + w; v[1].y = y;     v[1].z = 0.0f;
+    v[2].u = u0; v[2].v = v1; v[2].color = color; v[2].x = x;     v[2].y = y + h; v[2].z = 0.0f;
+    v[3].u = u1; v[3].v = v1; v[3].color = color; v[3].x = x + w; v[3].y = y + h; v[3].z = 0.0f;
+    sceGuDrawArray(GU_TRIANGLE_STRIP,
+                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                   4, 0, v);
+}
+
+static void dbg_sprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
+{
+    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 2);
+    if (!v)
+        return;
+    v[0].u = u0; v[0].v = v0; v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
+    v[1].u = u1; v[1].v = v1; v[1].color = color; v[1].x = x + w; v[1].y = y + h; v[1].z = 0.0f;
+    sceGuDrawArray(GU_SPRITES,
+                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                   2, 0, v);
+}
+
+void r_debug_atlas(void)
+{
+    /* untextured controls */
+    r_rect(20.0f, 120.0f, 60.0f, 60.0f, RGBA(255, 0, 0, 255));
+    r_rect(370.0f, 120.0f, 60.0f, 60.0f, RGBA(255, 255, 255, 255));
+
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+
+    /* normalized UVs, scale 1 */
+    sceGuTexScale(1.0f, 1.0f);
+    dbg_quad(90.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
+
+    /* texel coords, scale 1/512 */
+    sceGuTexScale(1.0f / 512.0f, 1.0f / 512.0f);
+    dbg_quad(160.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 128.0f, 128.0f, 0xFFFFFFFF);
+
+    /* sprite primitive with texel coords */
+    dbg_sprite(230.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 128.0f, 128.0f, 0xFFFFFFFF);
+
+    /* flipped V */
+    dbg_quad(300.0f, 120.0f, 60.0f, 60.0f, 0.0f, 128.0f, 128.0f, 0.0f, 0xFFFFFFFF);
+
+    sceGuTexScale(1.0f, 1.0f);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+}

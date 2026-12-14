@@ -22,4 +22,7 @@ void r_text(const char *text, float x, float y, float scale, u32 color);
 float r_text_width(const char *text, float scale);
 void r_text_center(const char *text, float cx, float y, float scale, u32 color);
 
+/* TEMPORARY: atlas texture diagnostics. */
+void r_debug_atlas(void);
+
 #endif
