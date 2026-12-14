@@ -363,8 +363,8 @@ void draw_title(void)
     /* DIAG2: runtime glyph lookup + direct r_text calls */
     r_rect(446.0f, 120.0f, 14.0f, 14.0f, r_debug_find('0') ? RGBA(0, 255, 0, 255) : RGBA(255, 0, 0, 255));
     r_rect(446.0f, 140.0f, 14.0f, 14.0f, r_debug_find(0x41D) ? RGBA(0, 255, 0, 255) : RGBA(255, 0, 0, 255));
-    r_text("ABC123", 10.0f, 186.0f, 1.2f, RGBA(255, 255, 255, 255));
-    r_text("НУ", 10.0f, 222.0f, 1.2f, RGBA(255, 255, 0, 255));
+    r_text("A", 10.0f, 140.0f, 0.9f, RGBA(255, 255, 255, 255));
+    r_text("AB", 40.0f, 140.0f, 0.9f, RGBA(255, 255, 0, 255));
 }
 
 void draw_gameover(void)

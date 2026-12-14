@@ -461,69 +461,50 @@ static void dbg_sprite(float x, float y, float w, float h, float u0, float v0, f
 
 void r_debug_atlas(void)
 {
-    /* untextured controls */
-    r_rect(20.0f, 120.0f, 60.0f, 60.0f, RGBA(255, 0, 0, 255));
-    r_rect(370.0f, 120.0f, 60.0f, 60.0f, RGBA(255, 255, 255, 255));
+    static const int combos[4][2] = {
+        { GU_TFX_REPLACE, GU_NEAREST },
+        { GU_TFX_MODULATE, GU_NEAREST },
+        { GU_TFX_REPLACE, GU_LINEAR },
+        { GU_TFX_MODULATE, GU_LINEAR }
+    };
 
+    /* state matrix: 4 single-sprite quads at y=185, each shows atlas 0..0.25 x 0..0.25 */
+    for (int i = 0; i < 4; i++) {
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuTexFunc(combos[i][0], GU_TCC_RGBA);
+        sceGuTexFilter(combos[i][1], combos[i][1]);
+        sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+        sceGuTexScale(1.0f, 1.0f);
+        dbg_sprite(10.0f + (float)i * 70.0f, 185.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
+    }
+
+    /* multi-sprite in one draw call (3 sprites), REPLACE + NEAREST */
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
     sceGuTexWrap(GU_CLAMP, GU_CLAMP);
-
-    /* normalized UVs, scale 1 */
     sceGuTexScale(1.0f, 1.0f);
-    dbg_quad(90.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
-
-    /* texel coords, scale 1/512 */
-    sceGuTexScale(1.0f / 512.0f, 1.0f / 512.0f);
-    dbg_quad(160.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 128.0f, 128.0f, 0xFFFFFFFF);
-
-    /* sprite primitive with texel coords */
-    dbg_sprite(230.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 128.0f, 128.0f, 0xFFFFFFFF);
-
-    /* flipped V */
-    dbg_quad(300.0f, 120.0f, 60.0f, 60.0f, 0.0f, 128.0f, 128.0f, 0.0f, 0xFFFFFFFF);
-
-    sceGuTexScale(1.0f, 1.0f);
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-
-    /* multi-sprite draw replicating r_text's math: draws "012" at (100, 190) */
     {
-        const FontGlyph *gs[3];
-        gs[0] = find_glyph('0');
-        gs[1] = find_glyph('1');
-        gs[2] = find_glyph('2');
-        if (gs[0] && gs[1] && gs[2]) {
-            float sc = 1.2f;
-            TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 6);
-            if (v) {
-                float pen = 100.0f;
-                float base = 190.0f + FONT_BASELINE * sc;
-                int i = 0;
-                for (int k = 0; k < 3; k++) {
-                    const FontGlyph *gl = gs[k];
-                    float gx = pen;
-                    float gy = base + gl->dy * sc;
-                    v[i].u = gl->u0 / (float)FONT_ATLAS_W;
-                    v[i].v = gl->v0 / (float)FONT_ATLAS_H;
-                    v[i].color = 0xFFFFFFFF;
-                    v[i].x = gx; v[i].y = gy; v[i].z = 0.0f;
-                    i++;
-                    v[i].u = gl->u1 / (float)FONT_ATLAS_W;
-                    v[i].v = gl->v1 / (float)FONT_ATLAS_H;
-                    v[i].color = 0xFFFFFFFF;
-                    v[i].x = gx + gl->w * sc; v[i].y = gy + gl->h * sc; v[i].z = 0.0f;
-                    i++;
-                    pen += gl->adv * sc;
-                }
-                sceGuEnable(GU_TEXTURE_2D);
-                sceGuDrawArray(GU_SPRITES,
-                               GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
-                               6, 0, v);
+        TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 6);
+        if (v) {
+            for (int i = 0; i < 3; i++) {
+                float x = 290.0f + (float)i * 62.0f;
+                v[i * 2 + 0].u = 0.0f; v[i * 2 + 0].v = 0.0f; v[i * 2 + 0].color = 0xFFFFFFFF;
+                v[i * 2 + 0].x = x; v[i * 2 + 0].y = 185.0f; v[i * 2 + 0].z = 0.0f;
+                v[i * 2 + 1].u = 0.25f; v[i * 2 + 1].v = 0.25f; v[i * 2 + 1].color = 0xFFFFFFFF;
+                v[i * 2 + 1].x = x + 60.0f; v[i * 2 + 1].y = 245.0f; v[i * 2 + 1].z = 0.0f;
             }
+            sceGuDrawArray(GU_SPRITES,
+                           GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                           6, 0, v);
         }
     }
+
+    /* restore the state r_text expects */
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuTexScale(1.0f, 1.0f);
 }
 
 int r_debug_find(u32 cp)
