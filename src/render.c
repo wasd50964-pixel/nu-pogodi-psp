@@ -81,10 +81,6 @@ void render_frame_begin(void)
     sceGuClear(GU_COLOR_BUFFER_BIT);
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
-
-    /* Re-bind every frame, matching the PSPSDK text sample: the GE keeps
-       texture state between lists, but re-sending it is cheap and safe. */
-    bind_font_texture();
 }
 
 void render_frame_end(void)
