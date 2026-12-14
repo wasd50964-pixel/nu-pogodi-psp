@@ -358,13 +358,6 @@ void draw_title(void)
     r_text_center("СТРЕЛКИ — ДВИГАТЬ ВОЛКА", 240.0f, 249.0f, 0.4f, RGBA(62, 39, 35, 150));
     r_text_center("СТРЕЛКИ — ДВИГАТЬ ВОЛКА", 240.0f, 248.0f, 0.4f, RGBA(255, 255, 255, 200));
 
-    r_debug_atlas();
-
-    /* DIAG2: runtime glyph lookup + direct r_text calls */
-    r_rect(446.0f, 120.0f, 14.0f, 14.0f, r_debug_find('0') ? RGBA(0, 255, 0, 255) : RGBA(255, 0, 0, 255));
-    r_rect(446.0f, 140.0f, 14.0f, 14.0f, r_debug_find(0x41D) ? RGBA(0, 255, 0, 255) : RGBA(255, 0, 0, 255));
-    r_text("A", 10.0f, 140.0f, 0.9f, RGBA(255, 255, 255, 255));
-    r_text("AB", 40.0f, 140.0f, 0.9f, RGBA(255, 255, 0, 255));
 }
 
 void draw_gameover(void)
