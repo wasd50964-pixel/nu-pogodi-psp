@@ -358,6 +358,7 @@ void draw_title(void)
     r_text_center("СТРЕЛКИ — ДВИГАТЬ ВОЛКА", 240.0f, 249.0f, 0.4f, RGBA(62, 39, 35, 150));
     r_text_center("СТРЕЛКИ — ДВИГАТЬ ВОЛКА", 240.0f, 248.0f, 0.4f, RGBA(255, 255, 255, 200));
 
+    r_debug_seq();
 }
 
 void draw_gameover(void)

@@ -448,3 +448,71 @@ void r_text_center(const char *text, float cx, float y, float scale, u32 color)
     float w = r_text_width(text, scale);
     r_text(text, cx - w * 0.5f, y, scale, color);
 }
+
+/* ---- TEMPORARY DIAGNOSTICS ---- */
+
+static void dbg_quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
+{
+    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 4);
+    if (!v)
+        return;
+    v[0].u = u0; v[0].v = v0; v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
+    v[1].u = u1; v[1].v = v0; v[1].color = color; v[1].x = x + w; v[1].y = y;     v[1].z = 0.0f;
+    v[2].u = u0; v[2].v = v1; v[2].color = color; v[2].x = x;     v[2].y = y + h; v[2].z = 0.0f;
+    v[3].u = u1; v[3].v = v1; v[3].color = color; v[3].x = x + w; v[3].y = y + h; v[3].z = 0.0f;
+    sceGuDrawArray(GU_TRIANGLE_STRIP,
+                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                   4, 0, v);
+}
+
+static void dbg_tris(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
+{
+    TexVtx *v = (TexVtx *)sceGuGetMemory(sizeof(TexVtx) * 6);
+    if (!v)
+        return;
+    v[0].u = u0; v[0].v = v0; v[0].color = color; v[0].x = x;     v[0].y = y;     v[0].z = 0.0f;
+    v[1].u = u1; v[1].v = v0; v[1].color = color; v[1].x = x + w; v[1].y = y;     v[1].z = 0.0f;
+    v[2].u = u0; v[2].v = v1; v[2].color = color; v[2].x = x;     v[2].y = y + h; v[2].z = 0.0f;
+    v[3].u = u1; v[3].v = v0; v[3].color = color; v[3].x = x + w; v[3].y = y;     v[3].z = 0.0f;
+    v[4].u = u1; v[4].v = v1; v[4].color = color; v[4].x = x + w; v[4].y = y + h; v[4].z = 0.0f;
+    v[5].u = u0; v[5].v = v1; v[5].color = color; v[5].x = x;     v[5].y = y + h; v[5].z = 0.0f;
+    sceGuDrawArray(GU_TRIANGLES,
+                   GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
+                   6, 0, v);
+}
+
+void r_debug_seq(void)
+{
+    /* control */
+    r_rect(20.0f, 120.0f, 60.0f, 60.0f, RGBA(255, 0, 0, 255));
+
+    /* 1: strip, MODULATE + LINEAR, normalized UV 0..0.25 */
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
+    sceGuTexScale(1.0f, 1.0f);
+    dbg_quad(90.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
+
+    /* 2: strip, REPLACE + NEAREST */
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    dbg_quad(160.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
+
+    /* 3: r_text "012" (REPLACE + NEAREST state) */
+    r_text("012", 230.0f, 127.0f, 1.5f, 0xFFFFFFFF);
+
+    /* 4: triangles, MODULATE + LINEAR, normalized UV 0..0.25 */
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    dbg_tris(310.0f, 120.0f, 60.0f, 60.0f, 0.0f, 0.0f, 0.25f, 0.25f, 0xFFFFFFFF);
+
+    /* 5: r_text "ABC" (MODULATE + LINEAR state) */
+    r_text("ABC", 380.0f, 127.0f, 1.2f, 0xFFFFFFFF);
+
+    /* 6: triangles sampling glyph 'A' box (420,6)-(447,34) stretched to 60x60 */
+    dbg_tris(10.0f, 190.0f, 60.0f, 60.0f, 420.0f / 512.0f, 6.0f / 512.0f, 447.0f / 512.0f, 34.0f / 512.0f, 0xFFFFFFFF);
+
+    /* 7: r_text "НУ" Cyrillic */
+    r_text("НУ", 80.0f, 195.0f, 1.5f, 0xFFFFFF00);
+}
